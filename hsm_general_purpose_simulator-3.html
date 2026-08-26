@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HSM Simulator — General Purpose Training Console</title>
+<style>
+  :root{
+    --bg:#0a0a0a;
+    --panel:#101010;
+    --border:#2a2a2a;
+    --amber:#e6e6e6;
+    --green:#4ade80;
+    --green-dim:#2f7a4f;
+    --red:#f2f2f2;
+    --text:#c7c7c7;
+    --dim:#707070;
+    --white:#ffffff;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--bg);
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    color:var(--text);
+  }
+  body{
+    display:flex; flex-direction:column;
+    height:100vh;
+  }
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 18px;
+    background:linear-gradient(180deg,#111917,#0d1312);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand .dot{ width:9px; height:9px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green); }
+  .brand span{ font-size:13px; letter-spacing:.12em; color:var(--dim); text-transform:uppercase; }
+  .brand strong{ color:var(--white); font-size:14px; letter-spacing:.04em; }
+  .status{ display:flex; gap:18px; font-size:11px; color:var(--dim); }
+  .status b{ color:var(--green); }
+  .status .off{ color:var(--red); }
+
+  .layout{ flex:1; display:flex; min-height:0; }
+  .sidebar{
+    width:270px; flex:none;
+    border-right:1px solid var(--border);
+    background:var(--panel);
+    padding:16px 14px;
+    overflow-y:auto;
+    font-size:12px;
+  }
+  .sidebar h4{
+    color:var(--dim); font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    margin:18px 0 8px; border-bottom:1px solid var(--border); padding-bottom:6px;
+  }
+  .sidebar h4:first-child{ margin-top:0; }
+  .sidebar .row{ display:flex; justify-content:space-between; padding:3px 0; color:var(--text); }
+  .sidebar .row span:first-child{ color:var(--dim); }
+  .pill{
+    display:inline-block; padding:1px 7px; border-radius:9px; font-size:10px;
+    border:1px solid var(--green-dim); color:var(--green);
+  }
+  .pill.off{ border-color:#4a4a4a; color:var(--red); }
+  .list-item{
+    padding:6px 8px; margin:4px 0; border:1px solid var(--border); border-radius:5px;
+    background:#0c1211; font-size:11px;
+  }
+  .list-item .t{ color:var(--amber); }
+  .list-item .k{ color:var(--dim); }
+  .cmdref{ font-size:10.5px; line-height:1.6; color:var(--dim); }
+  .cmdref code{ color:var(--green); }
+
+  .termwrap{ flex:1; display:flex; flex-direction:column; min-width:0; }
+  .tabs{ display:flex; border-bottom:1px solid var(--border); background:#0d1312; }
+  .tab{
+    padding:9px 18px; font-size:11.5px; letter-spacing:.05em; color:var(--dim);
+    border-right:1px solid var(--border); cursor:default;
+  }
+  .tab.active{ color:var(--white); background:var(--bg); border-bottom:2px solid var(--green); }
+
+  #screen{
+    flex:1; overflow-y:auto; padding:16px 20px; font-size:13px; line-height:1.55;
+  }
+  .line{ white-space:pre-wrap; word-break:break-word; }
+  .prompt-line{ color:var(--green); }
+  .prompt-line .prompt{ color:var(--amber); }
+  .out{ color:var(--text); }
+  .ok{ color:var(--green); }
+  .err{ color:var(--red); font-weight:600; }
+  .err::before{ content:"✕ "; }
+  .info{ color:#9a9a9a; }
+  .muted{ color:var(--dim); }
+
+  .inputrow{
+    display:flex; align-items:center; padding:10px 20px; border-top:1px solid var(--border);
+    background:#0d1312;
+  }
+  .inputrow .prompt{ color:var(--amber); margin-right:8px; font-size:13px; white-space:nowrap;}
+  #cmd{
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--white); font-family:inherit; font-size:13px;
+  }
+  #cmd::placeholder{ color:#3a4744; }
+
+  ::-webkit-scrollbar{ width:8px; }
+  ::-webkit-scrollbar-thumb{ background:#1e2a26; border-radius:4px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="dot"></div>
+    <strong>HSM-SIM</strong>
+    <span>General Purpose Training Console</span>
+  </div>
+  <div class="status">
+    <div>HSM: <b id="stHsm">not initialized</b></div>
+    <div>SO Session: <b id="stSo">logged out</b></div>
+    <div>Shell: <b id="stShell">lunash</b></div>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="sidebar">
+    <h4>HSM State</h4>
+    <div class="row"><span>Label</span><span id="sbLabel">—</span></div>
+    <div class="row"><span>Serial</span><span id="sbSerial">—</span></div>
+    <div class="row"><span>Firmware</span><span id="sbFw">7.7.0</span></div>
+    <div class="row"><span>Network IP</span><span id="sbIp">—</span></div>
+    <div class="row"><span>Cloning Domain</span><span id="sbDomain">—</span></div>
+
+    <h4>Partitions</h4>
+    <div id="sbPartitions"><div class="muted">none created</div></div>
+
+    <h4>Clients</h4>
+    <div id="sbClients"><div class="muted">none registered</div></div>
+
+    <h4>HA Groups</h4>
+    <div id="sbHA"><div class="muted">none</div></div>
+
+    <h4>lunash — quick ref</h4>
+    <div class="cmdref">
+      <code>network interface -device eth0 -static -ipaddress &lt;ip&gt; -netmask &lt;mask&gt;</code><br>
+      <code>hsm init -label &lt;n&gt; -domain &lt;d&gt;</code> / <code>hsm login</code> / <code>logout</code><br>
+      <code>hsm factoryreset -confirm</code><br>
+      <code>hsm backup|restore partition -partition &lt;p&gt;</code><br>
+      <code>partition create|list|show|delete -partition &lt;p&gt;</code><br>
+      <code>client register|deregister -client &lt;c&gt; -ip &lt;ip&gt;</code><br>
+      <code>client assignPartition -client &lt;c&gt; -partition &lt;p&gt;</code><br>
+      <code>hagroup add|remove -group &lt;g&gt; -serial &lt;s&gt;</code><br>
+      <code>sysconf appliance reboot</code> · <code>status</code><br>
+      <code>lunacm</code> — switch to client shell
+    </div>
+
+    <h4>lunacm — quick ref</h4>
+    <div class="cmdref">
+      <code>slot list</code> / <code>slot set -slot &lt;n&gt;</code><br>
+      <code>partition init -label &lt;n&gt; -domain &lt;d&gt;</code><br>
+      <code>role login|logout -name PartitionSO|CryptoOfficer|CryptoUser</code><br>
+      <code>role createpin -name CryptoOfficer|CryptoUser</code><br>
+      <code>key generate -label &lt;l&gt; -type rsa|ecc|ml-dsa -size &lt;n&gt;</code><br>
+      <code>key list|delete -label &lt;l&gt;</code> · <code>object list</code><br>
+      <code>csr generate -key &lt;l&gt; -subject "CN=..."</code><br>
+      <code>status</code> · <code>exit</code> — back to lunash
+    </div>
+
+    <div class="cmdref" style="margin-top:14px;"><code>help</code> lists everything per-shell · <code>guide</code> full walkthrough · <code>reset</code> wipes state</div>
+  </div>
+
+  <div class="termwrap">
+    <div class="tabs">
+      <div class="tab active" id="tabLunash">lunash (appliance shell)</div>
+      <div class="tab" id="tabLunacm">lunacm (client crypto shell)</div>
+    </div>
+    <div id="screen"></div>
+    <div class="inputrow">
+      <span class="prompt" id="promptLabel">lunash:&gt;</span>
+      <input id="cmd" autocomplete="off" autofocus placeholder="type a command… ('help' to list, 'guide' for the full lab walkthrough)">
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================ STATE ============================ */
+const state = {
+  shell: "lunash",
+  hsmInitialized: false,
+  hsmLabel: null,
+  hsmSerial: null,
+  cloningDomain: null,
+  soLoggedIn: false,
+  network: { ip: null, mask: null, gateway: null },
+  partitions: {},   // name -> {slot, initialized, domain, roles:{SO,CO,CU}, keys:[], serial}
+  clients: {},      // name -> {ip, registered, assignedPartition}
+  slots: [],        // [{slot, partition}]
+  currentSlot: null,
+  haGroups: {},      // group -> [serials]
+  nextSlot: 1,
+};
+
+function serial(){ return "1" + Math.floor(100000000 + Math.random()*899999999); }
+
+/* ============================ TERMINAL I/O ============================ */
+const screen = document.getElementById("screen");
+const input = document.getElementById("cmd");
+const promptLabel = document.getElementById("promptLabel");
+
+function prompt(){ return state.shell === "lunash" ? "lunash:>" : "lunacm:>"; }
+
+function printLine(html, cls){
+  const div = document.createElement("div");
+  div.className = "line" + (cls ? " " + cls : "");
+  div.innerHTML = html;
+  screen.appendChild(div);
+  screen.scrollTop = screen.scrollHeight;
+}
+function printEcho(text){
+  printLine(`<span class="prompt-line"><span class="prompt">${prompt()}</span> ${escapeHtml(text)}</span>`);
+}
+function printOut(text){ printLine(escapeHtml(text), "out"); }
+function printOk(text){ printLine(escapeHtml(text), "ok"); }
+function printErr(text){ printLine(escapeHtml(text), "err"); }
+function printInfo(text){ printLine(escapeHtml(text), "info"); }
+function printMuted(text){ printLine(escapeHtml(text), "muted"); }
+function blank(){ printLine("&nbsp;"); }
+
+function escapeHtml(s){
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+/* ============================ ARG PARSER ============================ */
+// parses: cmd sub -flag value -flag "quoted value" ...
+function parseArgs(rest){
+  const args = {};
+  const tokens = rest.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
+  let i = 0;
+  const positional = [];
+  while(i < tokens.length){
+    const t = tokens[i];
+    if(t.startsWith("-")){
+      const key = t.slice(1);
+      let val = true;
+      if(i+1 < tokens.length && !tokens[i+1].startsWith("-")){
+        val = tokens[i+1].replace(/^"|"$/g,"");
+        i++;
+      }
+      args[key] = val;
+    } else {
+      positional.push(t);
+    }
+    i++;
+  }
+  return { args, positional };
+}
+
+/* ============================ SIDEBAR RENDER ============================ */
+function renderSidebar(){
+  document.getElementById("stHsm").textContent = state.hsmInitialized ? `initialized (${state.hsmLabel})` : "not initialized";
+  document.getElementById("stHsm").style.color = state.hsmInitialized ? "var(--green)" : "var(--red)";
+  document.getElementById("stSo").textContent = state.soLoggedIn ? "logged in" : "logged out";
+  document.getElementById("stSo").style.color = state.soLoggedIn ? "var(--green)" : "var(--red)";
+  document.getElementById("stShell").textContent = state.shell;
+
+  document.getElementById("sbLabel").textContent = state.hsmLabel || "—";
+  document.getElementById("sbSerial").textContent = state.hsmSerial || "—";
+  document.getElementById("sbIp").textContent = state.network.ip ? `${state.network.ip}` : "—";
+  document.getElementById("sbDomain").textContent = state.cloningDomain || "—";
+
+  const pDiv = document.getElementById("sbPartitions");
+  const pNames = Object.keys(state.partitions);
+  pDiv.innerHTML = pNames.length ? pNames.map(n=>{
+    const p = state.partitions[n];
+    return `<div class="list-item"><span class="t">${n}</span> <span class="k">slot ${p.slot}${p.initialized ? ", init'd" : ", uninit"}</span></div>`;
+  }).join("") : `<div class="muted">none created</div>`;
+
+  const cDiv = document.getElementById("sbClients");
+  const cNames = Object.keys(state.clients);
+  cDiv.innerHTML = cNames.length ? cNames.map(n=>{
+    const c = state.clients[n];
+    return `<div class="list-item"><span class="t">${n}</span> <span class="k">${c.ip}${c.assignedPartition ? " → "+c.assignedPartition : ""}</span></div>`;
+  }).join("") : `<div class="muted">none registered</div>`;
+
+  const hDiv = document.getElementById("sbHA");
+  const hNames = Object.keys(state.haGroups);
+  hDiv.innerHTML = hNames.length ? hNames.map(n=>{
+    return `<div class="list-item"><span class="t">${n}</span> <span class="k">${state.haGroups[n].length} member(s)</span></div>`;
+  }).join("") : `<div class="muted">none</div>`;
+
+  document.getElementById("tabLunash").classList.toggle("active", state.shell === "lunash");
+  document.getElementById("tabLunacm").classList.toggle("active", state.shell === "lunacm");
+  promptLabel.textContent = prompt();
+}
+
+/* ============================ COMMAND HANDLERS ============================ */
+
+function requireHsmInit(){
+  if(!state.hsmInitialized){ printErr("Command failed: HSM is not initialized. Run: hsm init -label <name> -domain <domain>"); return false; }
+  return true;
+}
+function requireSoLogin(){
+  if(!state.soLoggedIn){ printErr("Command failed: not logged in as HSM SO. Run: hsm login"); return false; }
+  return true;
+}
+
+const LUNASH_HELP = `
+Available lunash commands (appliance shell):
+
+  Network
+    network interface -device eth0 -static -ipaddress <ip> -netmask <mask>
+    network route -add -destination default -gateway <ip>
+    network show
+
+  HSM (appliance-level)
+    hsm init -label <name> -domain <domain>
+    hsm login
+    hsm logout
+    hsm showinfo
+    hsm factoryreset -confirm         (WIPES everything — irreversible)
+    hsm backup partition -partition <name>
+    hsm restore partition -partition <name>
+
+  Partitions
+    partition create -partition <name>
+    partition list
+    partition show -partition <name>
+    partition delete -partition <name>
+
+  Clients
+    client register -client <name> -ip <ip>
+    client assignPartition -client <name> -partition <partition>
+    client deregister -client <name>
+    client list
+
+  High Availability
+    hagroup add -group <name> -serial <serial>
+    hagroup remove -group <name> -serial <serial>
+    hagroup listgroups
+
+  System
+    sysconf appliance reboot
+    status             (one-shot summary of everything)
+    lunacm             (switch to client crypto shell)
+    guide              (full guided walkthrough)
+    reset              (wipe simulator state)
+    clear              (clear screen)
+`;
+
+const LUNACM_HELP = `
+Available lunacm commands (client crypto shell):
+
+  Slots
+    slot list
+    slot set -slot <n>
+
+  Partition
+    partition init -label <name> -domain <domain>
+
+  Roles (SO → CO → CU, in that order)
+    role login -name PartitionSO|CryptoOfficer|CryptoUser
+    role logout
+    role createpin -name CryptoOfficer|CryptoUser
+
+  Keys & objects
+    key generate -label <name> -type rsa|ecc|ml-dsa -size <bits>
+    key list
+    key delete -label <name>
+    object list        (alias of key list)
+
+  Certificates
+    csr generate -key <label> -subject "CN=...,O=...,C=.."
+
+  System
+    status             (one-shot summary of everything)
+    exit               (return to lunash)
+    guide              (full guided walkthrough)
+    reset              (wipe simulator state)
+    clear              (clear screen)
+`;
+
+function cmd_help(){
+  printOut(state.shell === "lunash" ? LUNASH_HELP.trim() : LUNACM_HELP.trim());
+}
+
+function cmd_clear(){ screen.innerHTML = ""; }
+
+function cmd_reset(){
+  Object.assign(state, {
+    shell: "lunash", hsmInitialized:false, hsmLabel:null, hsmSerial:null, cloningDomain:null,
+    soLoggedIn:false, network:{ip:null,mask:null,gateway:null}, partitions:{}, clients:{},
+    slots:[], currentSlot:null, haGroups:{}, nextSlot:1
+  });
+  printOk("Simulator state wiped. Fresh HSM, factory state.");
+}
+
+/* ---- lunash ---- */
+function cmd_network(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  if(sub === "interface"){
+    if(!args.ipaddress || !args.netmask){ printErr("Usage: network interface -device eth0 -static -ipaddress <ip> -netmask <mask>"); return; }
+    state.network.ip = args.ipaddress;
+    state.network.mask = args.netmask;
+    printOk(`'network interface' successful.`);
+    printOut(`eth0: ${args.ipaddress} / ${args.netmask} (static)`);
+  } else if(sub === "route"){
+    if(!args.gateway){ printErr('Usage: network route -add -destination default -gateway <ip>'); return; }
+    state.network.gateway = args.gateway;
+    printOk(`Default route set via ${args.gateway}`);
+  } else if(sub === "show"){
+    printOut(`eth0: ${state.network.ip || "(unconfigured)"} / ${state.network.mask || "-"}`);
+    printOut(`gateway: ${state.network.gateway || "(unset)"}`);
+  } else {
+    printErr("Unrecognized 'network' subcommand. Try: network interface | network route | network show");
+  }
+}
+
+function cmd_hsm(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+
+  if(sub === "init"){
+    if(state.hsmInitialized){ printErr("HSM is already initialized. Re-initializing will DESTROY all partitions and keys. (simulator: run 'reset' to start over)"); return; }
+    if(!args.label){ printErr("Usage: hsm init -label <name> [-domain <cloning-domain>]"); return; }
+    state.hsmLabel = args.label;
+    state.hsmSerial = serial();
+    state.cloningDomain = args.domain || null;
+    state.hsmInitialized = true;
+    state.soLoggedIn = false;
+    printOk(`'hsm init' successful.`);
+    printOut(`Label:      ${state.hsmLabel}`);
+    printOut(`Serial:     ${state.hsmSerial}`);
+    printOut(`Domain:     ${state.cloningDomain || "(not set — set one if you plan to clone/HA later)"}`);
+    printInfo(`HSM SO password has been set for this session. Run 'hsm login' before creating partitions.`);
+  }
+  else if(sub === "login"){
+    if(!requireHsmInit()) return;
+    state.soLoggedIn = true;
+    printOk("HSM SO login successful. Session active.");
+  }
+  else if(sub === "showinfo"){
+    if(!requireHsmInit()){ printOut("HSM Initialized: no"); return; }
+    printOut(`Label:            ${state.hsmLabel}`);
+    printOut(`Serial:           ${state.hsmSerial}`);
+    printOut(`HSM Initialized:  yes`);
+    printOut(`SO Login Status:  ${state.soLoggedIn ? "Logged In" : "Not Logged In"}`);
+    printOut(`Cloning Domain:   ${state.cloningDomain || "(unset)"}`);
+    printOut(`Firmware:         7.7.0 (simulated)`);
+  }
+  else if(sub === "backup"){
+    if(!requireHsmInit() || !requireSoLogin()) return;
+    const pname = args.partition;
+    if(!pname || !state.partitions[pname]){ printErr("Usage: hsm backup partition -partition <name> (partition must exist)"); return; }
+    const p = state.partitions[pname];
+    p.backupToken = { domain: p.domain, keys: [...p.keys] };
+    printOk(`Encrypted backup created for partition '${pname}'.`);
+    printOut(`Backup contains ${p.keys.length} key object(s), bound to cloning domain '${p.domain}'.`);
+    printInfo(`This backup can only be restored onto an HSM/partition initialized with the SAME cloning domain.`);
+  }
+  else if(sub === "logout"){
+    if(!requireHsmInit()) return;
+    if(!state.soLoggedIn){ printErr("No active HSM SO session."); return; }
+    state.soLoggedIn = false;
+    printOk("HSM SO logged out.");
+  }
+  else if(sub === "factoryreset"){
+    if(!requireHsmInit()) return;
+    if(args.confirm !== true && args.confirm !== "true"){
+      printErr("This is destructive. Re-run with: hsm factoryreset -confirm");
+      return;
+    }
+    cmd_reset();
+    printOk("HSM factory reset complete. All partitions, keys, and client registrations destroyed.");
+  }
+  else if(sub === "restore"){
+    if(!requireHsmInit() || !requireSoLogin()) return;
+    const pname = args.partition;
+    const target = state.partitions[pname];
+    if(!target){ printErr("Target partition does not exist. Create + init it first."); return; }
+    if(!target.backupToken){
+      // look for ANY partition with a backup token to simulate cross-HSM restore in this single-HSM sim
+      const src = Object.values(state.partitions).find(p => p.backupToken && p !== target);
+      if(!src){ printErr("No backup token found. Run 'hsm backup partition -partition <source>' first."); return; }
+      if(src.domain !== target.domain){
+        printErr(`RESTORE FAILED: cloning domain mismatch. Source domain '${src.domain}' != target domain '${target.domain}'.`);
+        return;
+      }
+      target.keys = [...src.keys];
+      printOk(`Restore successful — ${target.keys.length} key object(s) cloned into '${pname}'.`);
+    } else {
+      target.keys = [...target.backupToken.keys];
+      printOk(`Restore successful — ${target.keys.length} key object(s) restored into '${pname}'.`);
+    }
+  }
+  else {
+    printErr("Unrecognized 'hsm' subcommand. Try: hsm init | hsm login | hsm showinfo | hsm backup | hsm restore");
+  }
+}
+
+function cmd_partition(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+
+  if(sub === "create"){
+    if(!requireHsmInit() || !requireSoLogin()) return;
+    const name = args.partition;
+    if(!name){ printErr("Usage: partition create -partition <name>"); return; }
+    if(state.partitions[name]){ printErr(`Partition '${name}' already exists.`); return; }
+    const slot = state.nextSlot++;
+    state.partitions[name] = { slot, initialized:false, domain:null, roles:{SO:false,CO:false,CU:false}, keys:[], serial: serial() };
+    state.slots.push({ slot, partition: name });
+    printOk(`Partition '${name}' created on slot ${slot}.`);
+    printInfo(`Next: register a client and assign it to this partition, then switch to lunacm to initialize it.`);
+  }
+  else if(sub === "list"){
+    const names = Object.keys(state.partitions);
+    if(!names.length){ printMuted("No partitions exist."); return; }
+    names.forEach(n => printOut(`${n}   slot=${state.partitions[n].slot}   initialized=${state.partitions[n].initialized}`));
+  }
+  else if(sub === "show"){
+    const p = state.partitions[args.partition];
+    if(!p){ printErr("Partition not found."); return; }
+    printOut(`Name:        ${args.partition}`);
+    printOut(`Slot:        ${p.slot}`);
+    printOut(`Serial:      ${p.serial}`);
+    printOut(`Initialized: ${p.initialized}`);
+    printOut(`Domain:      ${p.domain || "(unset)"}`);
+    printOut(`Keys:        ${p.keys.length}`);
+  }
+  else if(sub === "delete"){
+    if(!requireHsmInit() || !requireSoLogin()) return;
+    const name = args.partition;
+    if(!state.partitions[name]){ printErr(`Partition '${name}' does not exist.`); return; }
+    delete state.partitions[name];
+    state.slots = state.slots.filter(s => s.partition !== name);
+    Object.values(state.clients).forEach(c => { if(c.assignedPartition === name) c.assignedPartition = null; });
+    printOk(`Partition '${name}' deleted. Any keys it held are gone — this is irreversible.`);
+  }
+  else {
+    printErr("Unrecognized 'partition' subcommand. Try: partition create | partition list | partition show | partition delete");
+  }
+}
+
+function cmd_client(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+
+  if(sub === "register"){
+    if(!requireHsmInit()) return;
+    if(!args.client || !args.ip){ printErr("Usage: client register -client <name> -ip <ip>"); return; }
+    state.clients[args.client] = { ip: args.ip, registered:true, assignedPartition:null };
+    printOk(`Client '${args.client}' (${args.ip}) registered. NTLS trust established.`);
+  }
+  else if(sub === "assignPartition"){
+    const c = state.clients[args.client];
+    const p = state.partitions[args.partition];
+    if(!c){ printErr(`Client '${args.client}' not registered. Run 'client register' first.`); return; }
+    if(!p){ printErr(`Partition '${args.partition}' does not exist.`); return; }
+    c.assignedPartition = args.partition;
+    printOk(`Partition '${args.partition}' assigned to client '${args.client}'. Slot ${p.slot} now visible to this client in lunacm.`);
+  }
+  else if(sub === "list"){
+    const names = Object.keys(state.clients);
+    if(!names.length){ printMuted("No clients registered."); return; }
+    names.forEach(n => printOut(`${n}   ip=${state.clients[n].ip}   partition=${state.clients[n].assignedPartition || "(none)"}`));
+  }
+  else if(sub === "deregister"){
+    const name = args.client;
+    if(!state.clients[name]){ printErr(`Client '${name}' is not registered.`); return; }
+    delete state.clients[name];
+    printOk(`Client '${name}' deregistered. NTLS trust revoked.`);
+  }
+  else {
+    printErr("Unrecognized 'client' subcommand. Try: client register | client assignPartition | client deregister | client list");
+  }
+}
+
+function cmd_hagroup(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  if(sub === "add"){
+    if(!args.group || !args.serial){ printErr("Usage: hagroup add -group <name> -serial <serial>"); return; }
+    if(!state.haGroups[args.group]) state.haGroups[args.group] = [];
+    state.haGroups[args.group].push(args.serial);
+    printOk(`Serial ${args.serial} added to HA group '${args.group}'. Group now has ${state.haGroups[args.group].length} member(s).`);
+  } else if(sub === "remove"){
+    const g = state.haGroups[args.group];
+    if(!g){ printErr(`HA group '${args.group}' does not exist.`); return; }
+    const idx = g.indexOf(args.serial);
+    if(idx === -1){ printErr(`Serial ${args.serial} is not a member of '${args.group}'.`); return; }
+    g.splice(idx, 1);
+    printOk(`Serial ${args.serial} removed from HA group '${args.group}'. ${g.length} member(s) remain.`);
+  } else if(sub === "listgroups"){
+    const names = Object.keys(state.haGroups);
+    if(!names.length){ printMuted("No HA groups configured."); return; }
+    names.forEach(n => printOut(`${n}: ${state.haGroups[n].join(", ")}`));
+  } else {
+    printErr("Unrecognized 'hagroup' subcommand. Try: hagroup add | hagroup remove | hagroup listgroups");
+  }
+}
+
+function cmd_sysconf(rest){
+  const { positional } = parseArgs(rest);
+  if(positional[0] === "appliance" && positional[1] === "reboot"){
+    printOk("Appliance reboot simulated. Network and HSM state persist (this is not a factory reset).");
+  } else {
+    printErr("Unrecognized 'sysconf' subcommand. Try: sysconf appliance reboot");
+  }
+}
+
+function cmd_status(){
+  printOut(`Shell:            ${state.shell}`);
+  printOut(`HSM initialized:  ${state.hsmInitialized}   Label: ${state.hsmLabel || "-"}   Serial: ${state.hsmSerial || "-"}`);
+  printOut(`SO logged in:     ${state.soLoggedIn}`);
+  printOut(`Cloning domain:   ${state.cloningDomain || "(unset)"}`);
+  printOut(`Network:          ${state.network.ip || "(unconfigured)"} / ${state.network.mask || "-"}  gw ${state.network.gateway || "-"}`);
+  const pNames = Object.keys(state.partitions);
+  printOut(`Partitions (${pNames.length}):`);
+  pNames.forEach(n => {
+    const p = state.partitions[n];
+    printOut(`  - ${n}  slot=${p.slot}  initialized=${p.initialized}  domain=${p.domain||"-"}  keys=${p.keys.length}`);
+  });
+  const cNames = Object.keys(state.clients);
+  printOut(`Clients (${cNames.length}):`);
+  cNames.forEach(n => printOut(`  - ${n}  ip=${state.clients[n].ip}  partition=${state.clients[n].assignedPartition||"-"}`));
+  const hNames = Object.keys(state.haGroups);
+  printOut(`HA groups (${hNames.length}):`);
+  hNames.forEach(n => printOut(`  - ${n}: ${state.haGroups[n].join(", ") || "(empty)"}`));
+}
+
+/* ---- lunacm ---- */
+function cmd_slot(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  if(sub === "list"){
+    if(!state.slots.length){ printMuted("No slots visible. Create a partition and assign a client to it first."); return; }
+    state.slots.forEach(s => {
+      const p = state.partitions[s.partition];
+      printOut(`Slot ${s.slot}:  partition="${s.partition}"  initialized=${p.initialized}`);
+    });
+  } else if(sub === "set"){
+    const n = parseInt(args.slot, 10);
+    const found = state.slots.find(s => s.slot === n);
+    if(!found){ printErr(`Slot ${args.slot} not found. Run 'slot list'.`); return; }
+    state.currentSlot = n;
+    printOk(`Active slot set to ${n} (partition "${found.partition}").`);
+  } else {
+    printErr("Unrecognized 'slot' subcommand. Try: slot list | slot set -slot <n>");
+  }
+}
+
+function currentPartitionName(){
+  if(state.currentSlot == null) return null;
+  const s = state.slots.find(s => s.slot === state.currentSlot);
+  return s ? s.partition : null;
+}
+
+function cmd_lunacm_partition(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  if(sub === "init"){
+    const pname = currentPartitionName();
+    if(!pname){ printErr("No active slot. Run 'slot set -slot <n>' first."); return; }
+    const p = state.partitions[pname];
+    if(p.initialized){ printErr(`Partition '${pname}' is already initialized.`); return; }
+    if(!args.label){ printErr('Usage: partition init -label <name> -domain <cloning-domain>'); return; }
+    p.initialized = true;
+    p.domain = args.domain || state.cloningDomain || "default-domain";
+    printOk(`Partition '${pname}' initialized as '${args.label}'.`);
+    printOut(`Partition SO password set. Cloning domain: ${p.domain}`);
+    printInfo(`Next: 'role login -name PartitionSO' then 'role createpin -name CryptoOfficer'.`);
+  } else {
+    printErr("Unrecognized 'partition' subcommand in lunacm. Try: partition init");
+  }
+}
+
+function cmd_role(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  const pname = currentPartitionName();
+  if(!pname){ printErr("No active slot. Run 'slot set -slot <n>' first."); return; }
+  const p = state.partitions[pname];
+  if(!p.initialized){ printErr(`Partition '${pname}' is not initialized. Run 'partition init' first.`); return; }
+
+  if(sub === "login"){
+    const role = args.name;
+    if(!["PartitionSO","CryptoOfficer","CryptoUser"].includes(role)){ printErr("Usage: role login -name PartitionSO|CryptoOfficer|CryptoUser"); return; }
+    if(role !== "PartitionSO" && !p.roles[role === "CryptoOfficer" ? "CO" : "CU"]){
+      printErr(`Role '${role}' does not exist yet on this partition. A PartitionSO or CO must create it first ('role createpin').`);
+      return;
+    }
+    p.activeRole = role;
+    printOk(`Logged in as ${role} on partition '${pname}'.`);
+  }
+  else if(sub === "createpin"){
+    const role = args.name;
+    if(role === "CryptoOfficer"){
+      if(p.activeRole !== "PartitionSO"){ printErr("Must be logged in as PartitionSO to create the Crypto Officer role."); return; }
+      p.roles.CO = true;
+      printOk(`Crypto Officer role created on partition '${pname}'.`);
+    } else if(role === "CryptoUser"){
+      if(p.activeRole !== "CryptoOfficer"){ printErr("Must be logged in as CryptoOfficer to create the Crypto User role."); return; }
+      p.roles.CU = true;
+      printOk(`Crypto User role created on partition '${pname}'.`);
+    } else {
+      printErr("Usage: role createpin -name CryptoOfficer|CryptoUser");
+    }
+  }
+  else if(sub === "logout"){
+    if(!p.activeRole){ printErr("No active role session on this partition."); return; }
+    printOk(`Logged out of role '${p.activeRole}' on partition '${pname}'.`);
+    p.activeRole = null;
+  }
+  else {
+    printErr("Unrecognized 'role' subcommand. Try: role login | role logout | role createpin");
+  }
+}
+
+function cmd_key(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  const pname = currentPartitionName();
+  if(!pname){ printErr("No active slot. Run 'slot set -slot <n>' first."); return; }
+  const p = state.partitions[pname];
+
+  if(sub === "generate"){
+    if(p.activeRole !== "CryptoOfficer"){ printErr("Must be logged in as CryptoOfficer to generate keys ('role login -name CryptoOfficer')."); return; }
+    if(!args.label || !args.type){ printErr("Usage: key generate -label <name> -type rsa|ecc|ml-dsa -size <bits>"); return; }
+    const validTypes = ["rsa","ecc","ml-dsa"];
+    if(!validTypes.includes(args.type)){ printErr(`Unknown type '${args.type}'. Use: rsa | ecc | ml-dsa (PQC)`); return; }
+    const keyObj = { label: args.label, type: args.type, size: args.size || (args.type==="rsa"?"2048":args.type==="ecc"?"256":"n/a"), handle: Math.floor(Math.random()*90000+10000) };
+    p.keys.push(keyObj);
+    printOk(`Key pair generated inside HSM. Private key never leaves the boundary.`);
+    printOut(`Label: ${keyObj.label}   Type: ${keyObj.type.toUpperCase()}   Size: ${keyObj.size}   Handle: ${keyObj.handle}`);
+    if(args.type === "ml-dsa"){ printInfo("ML-DSA is a NIST post-quantum signature algorithm — resistant to Shor's-algorithm-based attacks."); }
+  }
+  else if(sub === "list" || sub === undefined){
+    if(!p.keys.length){ printMuted("No keys on this partition."); return; }
+    p.keys.forEach(k => printOut(`${k.label}   type=${k.type}   size=${k.size}   handle=${k.handle}`));
+  }
+  else if(sub === "delete"){
+    if(p.activeRole !== "CryptoOfficer"){ printErr("Must be logged in as CryptoOfficer to delete keys."); return; }
+    const idx = p.keys.findIndex(k => k.label === args.label);
+    if(idx === -1){ printErr(`Key '${args.label}' not found.`); return; }
+    p.keys.splice(idx, 1);
+    printOk(`Key '${args.label}' deleted. This is irreversible — any certificate bound to it is now orphaned.`);
+  }
+  else {
+    printErr("Unrecognized 'key' subcommand. Try: key generate | key list | key delete");
+  }
+}
+function cmd_object(rest){
+  const { positional } = parseArgs(rest);
+  if(positional[0] === "list"){ cmd_key("list"); }
+  else { printErr("Unrecognized 'object' subcommand. Try: object list"); }
+}
+
+function cmd_csr(rest){
+  const { args, positional } = parseArgs(rest);
+  const sub = positional[0];
+  const pname = currentPartitionName();
+  if(!pname){ printErr("No active slot. Run 'slot set -slot <n>' first."); return; }
+  const p = state.partitions[pname];
+
+  if(sub === "generate"){
+    if(!args.key || !args.subject){ printErr('Usage: csr generate -key <label> -subject "CN=...,O=...,C=.."'); return; }
+    const key = p.keys.find(k => k.label === args.key);
+    if(!key){ printErr(`Key '${args.key}' not found on this partition. Run 'key list'.`); return; }
+    printOk(`CSR generated using the PUBLIC key of '${args.key}'.`);
+    printOut(`Subject: ${args.subject}`);
+    printOut(`-----BEGIN CERTIFICATE REQUEST-----`);
+    printOut(`(simulated ${key.type.toUpperCase()} CSR, ${btoa(args.key+args.subject+Date.now()).slice(0,64)})`);
+    printOut(`-----END CERTIFICATE REQUEST-----`);
+    printInfo(`Private key stays inside the HSM — only the public key + subject were used to build this CSR. Send this to your CA.`);
+  } else {
+    printErr("Unrecognized 'csr' subcommand. Try: csr generate");
+  }
+}
+
+/* ============================ GUIDE ============================ */
+const GUIDE = [
+"=== Guided Walkthrough: zero to a signed, working partition ===",
+"Run these commands in order. Copy-paste one line at a time.",
+"",
+"[lunash]  network interface -device eth0 -static -ipaddress 192.168.1.100 -netmask 255.255.255.0",
+"[lunash]  hsm init -label BankHSM01 -domain bankdomain01",
+"[lunash]  hsm login",
+"[lunash]  partition create -partition WebPartition",
+"[lunash]  client register -client AppServer01 -ip 10.10.10.50",
+"[lunash]  client assignPartition -client AppServer01 -partition WebPartition",
+"[lunash]  lunacm",
+"[lunacm]  slot list",
+"[lunacm]  slot set -slot 1",
+"[lunacm]  partition init -label WebPartition -domain bankdomain01",
+"[lunacm]  role login -name PartitionSO",
+"[lunacm]  role createpin -name CryptoOfficer",
+"[lunacm]  role login -name CryptoOfficer",
+"[lunacm]  role createpin -name CryptoUser",
+"[lunacm]  key generate -label WebServerKey -type rsa -size 2048",
+"[lunacm]  csr generate -key WebServerKey -subject \"CN=app.example.com,O=YourBank,C=IN\"",
+"",
+"Try the cloning flow next:",
+"[lunacm]  exit",
+"[lunash]  partition create -partition WebPartition02",
+"[lunash]  lunacm",
+"[lunacm]  slot list",
+"[lunacm]  slot set -slot 2",
+"[lunacm]  partition init -label WebPartition02 -domain bankdomain01   (SAME domain = cloning will succeed)",
+"[lunacm]  exit",
+"[lunash]  hsm backup partition -partition WebPartition",
+"[lunash]  hsm restore partition -partition WebPartition02",
+"",
+"Try a mismatched domain to see cloning fail:",
+"[lunash]  partition create -partition BadClone",
+"[lunash]  lunacm",
+"[lunacm]  slot set -slot 3",
+"[lunacm]  partition init -label BadClone -domain some-other-domain",
+"[lunacm]  exit",
+"[lunash]  hsm restore partition -partition BadClone   → domain mismatch error, on purpose",
+].join("\n");
+
+function cmd_guide(){ printOut(GUIDE); }
+
+/* ============================ DISPATCH ============================ */
+function handleLunash(cmdLine){
+  const [first, ...restArr] = cmdLine.split(/\s+/);
+  const rest = cmdLine.slice(first.length).trim();
+  switch(first){
+    case "help": cmd_help(); break;
+    case "clear": cmd_clear(); break;
+    case "reset": cmd_reset(); break;
+    case "guide": cmd_guide(); break;
+    case "network": cmd_network(rest); break;
+    case "hsm": cmd_hsm(rest); break;
+    case "partition": cmd_partition(rest); break;
+    case "client": cmd_client(rest); break;
+    case "hagroup": cmd_hagroup(rest); break;
+    case "sysconf": cmd_sysconf(rest); break;
+    case "status": cmd_status(); break;
+    case "lunacm":
+      state.shell = "lunacm";
+      printInfo("Switched to lunacm (client crypto shell). Type 'exit' to return to lunash.");
+      break;
+    case "": break;
+    default: printErr(`Unrecognized command: '${first}'. Type 'help' for the command list.`);
+  }
+}
+
+function handleLunacm(cmdLine){
+  const [first] = cmdLine.split(/\s+/);
+  const rest = cmdLine.slice(first.length).trim();
+  switch(first){
+    case "help": cmd_help(); break;
+    case "clear": cmd_clear(); break;
+    case "reset": cmd_reset(); break;
+    case "guide": cmd_guide(); break;
+    case "slot": cmd_slot(rest); break;
+    case "partition": cmd_lunacm_partition(rest); break;
+    case "role": cmd_role(rest); break;
+    case "key": cmd_key(rest); break;
+    case "object": cmd_object(rest); break;
+    case "csr": cmd_csr(rest); break;
+    case "status": cmd_status(); break;
+    case "exit":
+      state.shell = "lunash";
+      printInfo("Returned to lunash (appliance shell).");
+      break;
+    case "": break;
+    default: printErr(`Unrecognized command: '${first}'. Type 'help' for the command list.`);
+  }
+}
+
+function runCommand(line){
+  printEcho(line);
+  const trimmed = line.trim();
+  if(!trimmed){ return; }
+  if(state.shell === "lunash") handleLunash(trimmed);
+  else handleLunacm(trimmed);
+  renderSidebar();
+}
+
+/* ============================ EVENTS ============================ */
+const history = [];
+let histPos = -1;
+
+input.addEventListener("keydown", (e) => {
+  if(e.key === "Enter"){
+    const val = input.value;
+    if(val.trim() !== ""){ history.push(val); histPos = history.length; }
+    runCommand(val);
+    input.value = "";
+  } else if(e.key === "ArrowUp"){
+    if(histPos > 0){ histPos--; input.value = history[histPos]; setTimeout(()=>input.setSelectionRange(9999,9999)); }
+    e.preventDefault();
+  } else if(e.key === "ArrowDown"){
+    if(histPos < history.length - 1){ histPos++; input.value = history[histPos]; }
+    else { histPos = history.length; input.value = ""; }
+    e.preventDefault();
+  }
+});
+document.getElementById("screen").addEventListener("click", () => input.focus());
+document.body.addEventListener("click", () => input.focus());
+
+/* ============================ BOOT ============================ */
+printInfo("HSM-SIM — General Purpose HSM Training Console (simulated Thales Luna-style CLI)");
+printMuted("Type 'guide' for a full guided walkthrough, or 'help' for the command list. Type 'reset' any time to start over.");
+blank();
+renderSidebar();
+input.focus();
+</script>
+</body>
+</html>
